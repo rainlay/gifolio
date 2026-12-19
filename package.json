@@ -35,7 +35,7 @@
       "type": "directory",
       "required": false,
       "title": "GIF Folder",
-      "description": "Choose a locally available collection. Gifolio scans subfolders and saves collection details in Gifmo/metadata/."
+      "description": "Choose a locally available collection. Gifolio scans subfolders and saves collection details in Gifolio/metadata/."
     }
   ],
   "tools": [],

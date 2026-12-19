@@ -20,7 +20,7 @@ async function library(t: TestContext) {
   });
   const [item] = items;
   assert.ok(item?.metadata);
-  const jsonPath = path.join(root, "Gifmo", "metadata", `${item.hash}.json`);
+  const jsonPath = path.join(root, "Gifolio", "metadata", `${item.hash}.json`);
   return { root, hash: item.hash, jsonPath, metadata: item.metadata };
 }
 

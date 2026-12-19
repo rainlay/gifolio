@@ -3,7 +3,13 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { openHashCache } from "./hash-cache.ts";
-import { loadOrCreateMetadata, metadataDirectory, prepareMetadataDirectory, type Metadata } from "./metadata.ts";
+import {
+  legacyMetadataDirectory,
+  loadOrCreateMetadata,
+  metadataDirectory,
+  prepareMetadataDirectory,
+  type Metadata,
+} from "./metadata.ts";
 
 export type CollectionItem = {
   hash: string;
@@ -43,7 +49,7 @@ export async function findShareableFile(item: CollectionItem): Promise<string | 
 }
 
 async function* gifPaths(root: string, { signal, onIssue }: ScanOptions): AsyncGenerator<string> {
-  const reserved = join(root, metadataDirectory).toLowerCase();
+  const reserved = [metadataDirectory, legacyMetadataDirectory].map((path) => join(root, path).toLowerCase());
   const pending = [root];
   while (pending.length && !signal?.aborted) {
     const folder = pending.pop()!;
@@ -58,7 +64,7 @@ async function* gifPaths(root: string, { signal, onIssue }: ScanOptions): AsyncG
     for (const entry of entries) {
       if (signal?.aborted) return;
       const path = join(folder, entry.name);
-      if (entry.isDirectory() && path.toLowerCase() !== reserved) pending.push(path);
+      if (entry.isDirectory() && !reserved.includes(path.toLowerCase())) pending.push(path);
       if (entry.isFile() && !entry.name.startsWith(".") && /\.gif$/i.test(entry.name)) yield path;
     }
   }
@@ -75,7 +81,7 @@ export async function scanLibrary(folder: string, options: ScanOptions): Promise
   const identify = cache?.identify ?? computeHash;
   const paths = gifPaths(root, options);
   const items = new Map<string, Promise<CollectionItem>>();
-  let directory: Promise<string> | undefined;
+  let directory: ReturnType<typeof prepareMetadataDirectory> | undefined;
 
   async function initialize(hash: string): Promise<CollectionItem> {
     try {

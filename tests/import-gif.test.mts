@@ -48,6 +48,26 @@ test("H: importing preserves the source and reuses the edited GIF after a move a
   assert.deepEqual((await openMetadata(root, loveHash)).metadata, edited);
 });
 
+test("K: importing a missing GIF restores legacy details and edits only the new file", async (t) => {
+  const { root, source } = await fixture(t);
+  const oldFile = path.join(root, "Gifmo", "metadata", `${loveHash}.json`);
+  const currentFile = path.join(root, "Gifolio", "metadata", `${loveHash}.json`);
+  const createdAt = "2020-01-01T00:00:00Z";
+  const original = { version: 1, title: "比心", tags: ["喜歡"], favorite: true, createdAt, updatedAt: createdAt };
+  const bytes = JSON.stringify(original);
+  await mkdir(path.dirname(oldFile), { recursive: true });
+  await writeFile(oldFile, bytes);
+
+  const { snapshot } = await importGIF(root, source);
+  assert.ok(snapshot);
+  assert.deepEqual(snapshot.metadata, original);
+  assert.equal(await readFile(currentFile, "utf8"), bytes);
+  const edited = await saveMetadata(snapshot, { title: "新版", tags: [], favorite: false });
+  const again = await importGIF(root, source);
+  assert.deepEqual(again.snapshot?.metadata, edited);
+  assert.equal(await readFile(oldFile, "utf8"), bytes);
+});
+
 test("H: different content with the same filename keeps both GIFs intact", async (t) => {
   const { root, source } = await fixture(t);
   const existing = path.join(root, "Love.gif");
@@ -64,7 +84,7 @@ test("H: different content with the same filename keeps both GIFs intact", async
 
 test("H: a blocked metadata directory leaves the GIF available and retry only creates its JSON", async (t) => {
   const { root, source } = await fixture(t);
-  const blocked = path.join(root, "Gifmo", "metadata");
+  const blocked = path.join(root, "Gifolio", "metadata");
   await mkdir(path.dirname(blocked));
   await writeFile(blocked, "occupied");
 
@@ -85,7 +105,7 @@ test("H: a blocked metadata directory leaves the GIF available and retry only cr
 
 test("H: unreadable metadata is not overwritten and does not roll back the new GIF", async (t) => {
   const { root, source } = await fixture(t);
-  const jsonPath = path.join(root, "Gifmo", "metadata", `${loveHash}.json`);
+  const jsonPath = path.join(root, "Gifolio", "metadata", `${loveHash}.json`);
   await mkdir(path.dirname(jsonPath), { recursive: true });
   await writeFile(jsonPath, "{ broken");
 

@@ -39,7 +39,7 @@ function SaveGIF({ folder }: { folder: string }) {
         await showToast(
           Toast.Style.Failure,
           status === "saved" ? "GIF Saved Without Details" : "GIF Already Saved, Details Unavailable",
-          "Check Gifmo/metadata and retry. Gifolio will reuse the existing GIF.",
+          "Check Gifolio/metadata and retry. Gifolio will reuse the existing GIF.",
         );
         return;
       }

@@ -1,6 +1,6 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { scanGrid } from "../src/grid-scan.ts";
@@ -22,7 +22,7 @@ async function copy(root: string, source: string, destination: string): Promise<
 }
 
 function metadataPath(root: string, hash: string): string {
-  return path.join(root, "Gifmo", "metadata", `${hash}.json`);
+  return path.join(root, "Gifolio", "metadata", `${hash}.json`);
 }
 
 async function scan(
@@ -64,7 +64,7 @@ test("A: duplicate files share metadata through rename, removal and restoration"
   assert.ok(item.metadata);
   const created = Date.parse(item.metadata.createdAt);
   assert.ok(created >= before && created <= after);
-  assert.deepEqual(await readdir(path.join(root, "Gifmo", "metadata")), [`${item.hash}.json`]);
+  assert.deepEqual(await readdir(path.join(root, "Gifolio", "metadata")), [`${item.hash}.json`]);
   assert.deepEqual(item.metadata.tags, []);
   assert.equal(item.metadata.favorite, false);
 
@@ -90,6 +90,42 @@ test("A: duplicate files share metadata through rename, removal and restoration"
   assert.equal(current.size, 1);
   assert.deepEqual(current.get(item.hash)?.files, [restored]);
   assert.deepEqual(current.get(item.hash)?.metadata, saved);
+});
+
+test("K: scanning copies legacy details and skips only the two root metadata directories", async (t) => {
+  const root = await library(t);
+  const first = await copy(root, "Love.gif", "Gifmo/heart.gif");
+  const second = await copy(root, "Love.gif", "Gifolio/heart.gif");
+  await copy(root, "Yay.gif", "Gifmo/metadata/hidden.gif");
+  await copy(root, "Side Eye.gif", "Gifolio/metadata/hidden.gif");
+  const hash = await hashFile(first);
+  const oldFile = path.join(root, "Gifmo", "metadata", `${hash}.json`);
+  const createdAt = "2020-01-01T00:00:00Z";
+  const original = { version: 1, tags: ["喜歡"], favorite: true, createdAt, updatedAt: createdAt };
+  const bytes = JSON.stringify(original);
+  await writeFile(oldFile, bytes);
+
+  const items = await scan(root);
+  assert.equal(items.size, 1);
+  assert.deepEqual(new Set(items.get(hash)?.files), new Set([first, second]));
+  assert.deepEqual(items.get(hash)?.metadata, original);
+  assert.equal(await readFile(metadataPath(root, hash), "utf8"), bytes);
+  assert.equal(await readFile(oldFile, "utf8"), bytes);
+});
+
+test("K: a legacy symlink cannot seed details or trigger a blank replacement", async (t) => {
+  const root = await library(t);
+  const other = await library(t);
+  const hash = await hashFile(await copy(root, "Love.gif", "heart.gif"));
+  await symlink(other, path.join(root, "Gifmo"), "dir");
+  const issues: string[] = [];
+  await scanLibrary(root, {
+    onItem: (item) => assert.equal(item.metadata, undefined),
+    onIssue: (_path, _error, kind) => issues.push(kind),
+  });
+  assert.deepEqual(issues, ["metadata"]);
+  await assert.rejects(readFile(metadataPath(root, hash)), { code: "ENOENT" });
+  assert.deepEqual(await readdir(other), []);
 });
 
 test("B: metadata created by another writer is preserved and used", async (t) => {

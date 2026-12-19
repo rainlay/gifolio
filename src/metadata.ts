@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export type Metadata = {
   version: 1;
@@ -11,19 +11,28 @@ export type Metadata = {
   updatedAt: string;
 };
 
-export const metadataDirectory = join("Gifmo", "metadata");
+export const metadataDirectory = join("Gifolio", "metadata");
+export const legacyMetadataDirectory = join("Gifmo", "metadata");
+
+type MetadataFolders = { current: string; legacy: string };
 
 // 逐層檢查，避免沿著使用者已有的符號連結，在收藏庫外建立檔案。
-export async function prepareMetadataDirectory(root: string) {
+export async function prepareMetadataDirectory(root: string): Promise<MetadataFolders> {
   const folder = join(root, metadataDirectory);
-  for (const path of [join(root, "Gifmo"), folder]) {
+  for (const path of [dirname(folder), folder]) {
     try {
       await mkdir(path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !(await lstat(path)).isDirectory()) throw error;
     }
   }
-  return folder;
+  return { current: folder, legacy: join(root, legacyMetadataDirectory) };
+}
+
+async function checkDirectory(folder: string) {
+  for (const path of [dirname(folder), folder]) {
+    if (!(await lstat(path)).isDirectory()) throw new Error("Expected a regular metadata directory");
+  }
 }
 
 async function readSource(path: string) {
@@ -49,20 +58,34 @@ function parseMetadata(source: Buffer): Metadata {
   return data;
 }
 
-/** 只初始化缺少的收藏資訊。讀取失敗時保留原檔，交由呼叫端提示使用者。 */
-export async function loadOrCreateMetadata(folder: string, hash: string): Promise<Metadata> {
-  const path = join(folder, hash + ".json");
+// 只有新舊兩處都沒有這筆收藏時，才能建立預設值。舊檔損毀或無法讀取時留待重試。
+async function initialMetadata(legacy: string, hash: string) {
+  try {
+    await checkDirectory(legacy);
+    const source = await readSource(join(legacy, hash + ".json"));
+    return { metadata: parseMetadata(source), source };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  const now = new Date().toISOString();
+  const metadata: Metadata = { version: 1, tags: [], favorite: false, createdAt: now, updatedAt: now };
+  return { metadata, source: JSON.stringify(metadata, null, 2) + "\n" };
+}
+
+/** 新檔優先。首次掃描或重新匯入時，原樣複製同一雜湊的舊版 JSON，保留舊檔。 */
+export async function loadOrCreateMetadata(folders: MetadataFolders, hash: string): Promise<Metadata> {
+  const path = join(folders.current, hash + ".json");
   try {
     return parseMetadata(await readSource(path));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
-  const now = new Date().toISOString();
-  const initial: Metadata = { version: 1, tags: [], favorite: false, createdAt: now, updatedAt: now };
+  const { metadata, source } = await initialMetadata(folders.legacy, hash);
   try {
-    await writeFile(path, JSON.stringify(initial, null, 2) + "\n", { flag: "wx" });
-    return initial;
+    await writeFile(path, source, { flag: "wx" });
+    return metadata;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     return parseMetadata(await readSource(path));
@@ -86,9 +109,7 @@ export class MetadataConflictError extends Error {
 async function existingMetadataPath(root: string, hash: string) {
   if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid GIF hash");
   const directory = join(root, metadataDirectory);
-  for (const path of [join(root, "Gifmo"), directory]) {
-    if (!(await lstat(path)).isDirectory()) throw new Error("Expected a regular metadata directory");
-  }
+  await checkDirectory(directory);
   return join(directory, `${hash}.json`);
 }
 
