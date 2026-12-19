@@ -1,19 +1,23 @@
 # Gifolio
 
-在 Raycast 搜尋本機 GIF、整理最愛，或把原檔貼到聊天視窗。Gifolio 尚未在 Raycast Store 上架，以下說明如何在 Mac 上載入開發版。
+在 Raycast 搜尋本機 GIF、整理最愛，或把原檔貼到聊天視窗。
 
-## 載入開發版並設定收藏庫
+## 在 Mac 上安裝（免用終端機）
 
-1. 安裝並登入最新版 Raycast，準備好 Node.js（建議使用已測試的 22.23.4）和 npm。
-2. 在終端機切換到含有 [package.json](./package.json) 的專案根目錄，依序執行：
+Gifolio 尚未在 Raycast Store 上架。如果你收到的是預先編譯好的 `Gifolio.zip`，請依照以下步驟安裝。GitHub 的 `Code → Download ZIP` 只包含原始碼，請改看[從原始碼載入開發版](#從原始碼載入開發版)。
 
-   ```sh
-   npm ci
-   npm run dev
-   ```
+1. 安裝並登入 [Raycast](https://www.raycast.com/)。
+2. 在 Finder 中按兩下 `Gifolio.zip` 解壓縮。
+3. 在 Raycast 搜尋並執行 `Import Extension`，選取解壓縮後包含 `package.json` 和 `gifolio.js` 的資料夾。
+4. 看到 `Extension imported` 就表示匯入成功。**不必執行畫面上的 `npm install && npm run dev`**，按 `Esc` 回到 Raycast 搜尋畫面即可。
 
-3. 建置完成後，在 Raycast 開啟 `Search GIFs`，選擇 `Open Extension Preferences`。
-4. 將 `GIF Folder` 設為可讀寫的收藏庫根目錄。在 macOS 選擇資料夾的視窗按 `⌘⇧G`，可直接輸入路徑。若使用雲端同步資料夾，請先將整個收藏庫設為「保留在本機」，等下載完成再開啟指令。
+## 設定 GIF 收藏庫
+
+1. 在 Raycast 開啟 `Search GIFs`，選擇 `Open Extension Preferences`。
+2. 將 `GIF Folder` 設為存放 GIF 的可讀寫資料夾，**不要選剛解壓縮的擴充套件資料夾**。在選擇資料夾的視窗按 `⌘⇧G`，可直接輸入路徑。
+3. 重新開啟 `Search GIFs`，確認能看到收藏庫中的 GIF。若收藏庫是空的，請先[加入 GIF](#加入-gif)。
+
+若使用雲端同步資料夾，請先將整個收藏庫設為「保留在本機」，等下載完成再開啟 `Search GIFs`。
 
 若從舊版 Gifmo 切換到 Gifolio，請重新選取原本的收藏庫。為了沿用標籤、最愛和收藏時間，請保留 `Gifmo/metadata/` 的原名。Raycast 的本機設定和最近使用紀錄可能不會隨擴充套件改名而移轉。
 
@@ -50,3 +54,14 @@
 - `Reload`：重新讀取磁碟上的資料。讀取成功後會取代草稿，請手動補回修改再儲存。
 
 目前只驗證過本機複製收藏庫，**尚未驗證兩台 Mac 之間的雲端同步**。Gifolio 不會自動合併衝突，也無法防止其他程式在檢查後、寫入前修改檔案。請等同步完成再換裝置編輯，避免同時修改同一筆收藏。
+
+## 從原始碼載入開發版
+
+安裝並登入 Raycast，準備好 Node.js（已測試的版本為 22.23.4）和 npm。在終端機切換到含有 [package.json](./package.json) 的專案根目錄，依序執行：
+
+```sh
+npm ci
+npm run dev
+```
+
+建置完成後，依照上方步驟[設定 GIF 收藏庫](#設定-gif-收藏庫)。
