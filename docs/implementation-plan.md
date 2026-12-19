@@ -1,6 +1,6 @@
 # Gifolio MVP 實作計畫
 
-**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收，目前沒有進行中的切片。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
+**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收。[S5.3 自動檢查與發布](#s53-自動檢查與發布)已核准，目前進行 S5.3.1（CI）。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
 
 第一個可驗收的成果是：在 Finder 把同一張 GIF 放進兩個子目錄，開啟 `Search GIFs` 後只看到一張會動的圖，換成任一檔名都找得到，按 `Enter` 仍能貼到 Google Chat。先確認 Gifolio 能辨識重複檔案並分享原檔，再加入搜尋排序和匯入表單。
 
@@ -198,7 +198,59 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 - **K 驗證：** [掃描測試](../tests/library.test.mts)確認舊檔原樣保留、略過新舊專用目錄且不沿用符號連結；[匯入測試](../tests/import-gif.test.mts)確認只剩舊 JSON 時可還原，編輯後再匯入以新檔為準。26 項測試、`npm run build`、`tsc --noEmit`、`ray lint`、`eslint src tests` 與 Prettier 通過。使用者在 `Search GIFs` 開啟舊版測試收藏庫，確認「比心」出現在 `Favorites`，搜尋標籤「舊收藏」也能找到。新舊兩份 JSON 均與原始測試資料逐位元組一致，收藏與修改時間未變。
 - **品牌與 Icon（延後）：** 已另請人設計，待設計稿交付後再整合，不列入 S5.2 驗收。
 
-### 後續切片交接規則
+## S5.3 自動檢查與發布
+
+**狀態：計畫與驗收條件 L–P 已核准，目前只授權實作 S5.3.1。** 目標是讓平常的提交只執行檢查，準備分享時才推送版本標籤。朋友下載 `Gifolio.zip` 後，能依照 [README](../README.md) 匯入 Raycast，不必執行開發指令。
+
+### 已確認的發布規則
+
+- **版本只看 Git Tag。** 不在 [package.json](../package.json) 維護第二份版本號。推送 `v1.0.0` 這類正式版標籤才更新 Latest；`v1.0.0-beta.1`、`v1.0.0-rc.1` 發布為 Pre-release，不變更 Latest。其他格式不發布，已發布的版本不覆寫。
+- **每版都附上 `Gifolio.zip`。** 正式版發布後才在 README 加入固定下載網址 `https://github.com/rainlay/gifolio/releases/latest/download/Gifolio.zip`。在此之前從指定的測試版頁面下載，不把 GitHub 的原始碼 ZIP 當成安裝包。
+- **從 Git 提交產生 Release Notes。** 依 Gitmoji 後的 Conventional Commit 類型分類，支援有或沒有 scope 的標題。`feat` → Features、`fix` → Bug Fixes、`perf` → Performance、`refactor` → Improvements、`docs` → Documentation。略過 `chore`、`ci`、`test` 與合併提交，不依賴 PR。
+- **正式版涵蓋上一個正式版之後的變更**，不因中間發布過測試版而漏列。首版沒有前一個正式版時，從歷史起點算到目標標籤。測試版只列上次同系列測試版之後的變更；若是該系列首個測試版，沿用正式版的起算方式。
+
+### 切片與驗收條件
+
+依序執行，每片驗收後停止。提交、推送、建立標籤與公開發布都須另經確認。
+
+#### S5.3.1｜CI：在乾淨環境檢查提交（L）
+
+**狀態：`in_progress`。** 本片只新增 CI 工作流程並更新本計畫，不改產品程式、測試或相依套件，不打包或發布。
+
+- **範圍：** 新增 [CI 工作流程](../.github/workflows/ci.yml)。推送至 `main` 或 PR 以 `main` 為目標時觸發，也可由後續發布流程呼叫。使用 `macos-latest`、Node.js 22、npm 快取與 `contents: read`，不建立 Release。
+- **執行順序：** `npm ci` → `npm run build` → `npx tsc --noEmit` → `npm run lint` → `npm test`。先建置，因為 [tsconfig.json](../tsconfig.json) 包含 Raycast 產生的 `raycast-env.d.ts`，乾淨的工作目錄沒有這份檔案。沿用現有測試，不要求 Runner 開啟 Raycast 圖形介面。
+- **L｜GitHub Actions：** 核對事件與權限設定，取得實際執行連結、提交 SHA 和各步驟結果。確認兩個指令都能建置、測試全數通過，且任一步失敗時工作不會回報成功。只跑本機檢查不算完成；未實際觸發的事件須註明。
+
+**L｜本機驗證紀錄（尚未驗收）**
+
+- 在 macOS 以 `ce6d5f4` 的追蹤檔案加上本片變更建立乾淨副本，使用獨立的 `HOME`、Node.js 22.23.4 與 npm 10.9.9。上述五個步驟都回傳 0。建置產生 `gifolio.js`、`save-gif.js` 和 `raycast-env.d.ts`；測試 26 項通過，0 項失敗或略過。
+- `actionlint` 1.7.9 檢查通過。各步驟獨立執行，未設定 `continue-on-error`。在暫存副本分別加入語法錯誤與格式錯誤，確認 `npm run build` 回傳 1、`npm run lint` 回傳 2。
+- **下一步：** 待同意提交並推送至 `main` 後，補上 GitHub Actions 執行連結、提交 SHA 與各步驟結果。`push`、`pull_request`、`workflow_call` 均尚未實際觸發，尚無 Runner 上的成功或失敗紀錄。
+
+#### S5.3.2｜在本機產生安裝包與版本說明（M、N）
+
+- **M｜安裝包整合：** `scripts/package-release.mjs` 使用專案安裝的 [Raycast CLI](https://developers.raycast.com/information/developer-tools/cli) 執行 `ray bundle`，在暫存目錄整理成 `Gifolio.zip`。重新解壓成品，確認只有一層 `Gifolio/`，內含 `package.json`、`plugin.json`、`gifolio.js`、`save-gif.js` 和 `assets/extension-icon.png`。核對指令與圖示指向實際檔案；缺件即失敗。排除原始碼、測試、`node_modules/`、Source Maps、示範 GIF 與本機絕對路徑。精簡版能否匯入由 P 實機驗證。
+- **N｜版本說明：** `scripts/generate-release-notes.mjs` 讀取目標標籤可追溯的歷史。`tests/release-notes.test.mts` 沿用 `node:test`，用固定提交標題驗證分類與排除規則，用臨時 Git 儲存庫驗證首版、測試版及跨測試版的正式版範圍。例：在 `v1.0.0` 後新增功能，發布 `v1.1.0-beta.1` 後再修錯，`v1.1.0` 應同時列出功能與修正，各一次。不得改動專案的真實標籤。
+
+優先使用 Node.js 內建功能、Git 與系統壓縮工具。交付本機 ZIP 檔案清單及版本說明預覽，不上傳 GitHub。
+
+#### S5.3.3｜由版本標籤發布 GitHub Release（O）
+
+- **範圍：** 新增 `.github/workflows/release.yml`。驗證標籤後，針對標籤指向的提交重跑 L，取得完整歷史與標籤，執行 M、N。將已驗證的 ZIP 與版本說明交給發布 Job，不在發布時重新建置。
+- **權限與失敗處理：** 只有發布 Job 可用內建 `GITHUB_TOKEN` 的 `contents: write`，透過 GitHub CLI 建立 Release。檢查失敗不發布；先以草稿上傳並核對附件，成功後才公開。若上傳中斷，保留草稿供檢查，不自動刪除或覆寫同版內容。參考 [GitHub Actions 權限設定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)。
+- **O｜發布驗證：** 先在本機驗證正式版、`beta`、`rc` 與無效標籤的判定。取得同意後才推送 `v1.0.0-beta.1`。核對 GitHub Release 的提交、Pre-release 標記、版本說明與附件，下載後比對 ZIP 的 SHA-256。確認 Latest 仍指向原正式版；若尚無正式版，確認測試版未成為 Latest。重跑不得替換已發布附件。正式版的 Latest 與固定下載網址留待首次正式發布驗證。
+
+#### S5.3.4｜從朋友拿到的 ZIP 驗證安裝與更新（P）
+
+- **首次安裝：** 使用隔離的 Raycast 測試環境與臨時收藏庫，從 GitHub 下載實際附件，依 README 解壓並匯入，不執行 npm 指令。確認 `Search GIFs` 能瀏覽、搜尋及播放，`Save GIF` 能匯入。S5.1 用的是另一個測試版識別碼，不能取代這次驗證。
+- **更新：** 準備兩個可辨識、擴充套件 ID 相同的版本。先設定 `GIF Folder`、編輯最愛並建立最近使用紀錄，再匯入新版。確認執行的是新版，分別記錄設定、最近使用順序及收藏庫 JSON 是否保留。若無法隔離現有開發版或缺少第二個版本，暫停該項驗證，不覆蓋日常使用的安裝。
+- **交付：** 依實測更新 README 的安裝與手動更新步驟，註明需重新設定或尚未驗證的項目。沒有在未安裝 Node.js 的 Mac 上測試前，只承諾操作不需要終端機。
+
+### 交付界線
+
+S5.3 不含自動更新、Raycast Store 上架、Windows 驗證或重新設計品牌。`v1.0.0` 等品牌與 Icon 整合、安裝及更新驗收完成後，再由使用者決定何時發布。目前接手位置為 S5.3.1（L），驗收前不進入 S5.3.2。
+
+## 後續切片交接規則
 
 - **開始時：** 只展開獲授權的一片，記錄範圍、排除項目、檔案邊界、驗證代號與接手位置，再標記 `in_progress`。
 - **交付時：** 記錄變更檔案、相關測試結果、`npm run build`、`npx tsc --noEmit`、`npm run lint` 與必要手測證據。列出阻礙、未驗證項目及下一個接手位置後停止。待使用者確認才標記 `accepted`；有缺口就留在原片修正，不自行啟動下一片。
