@@ -1,6 +1,6 @@
 # Gifolio MVP 實作計畫
 
-**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收。[S5.3 自動檢查與發布](#s53-自動檢查與發布)已核准，目前進行 S5.3.1（CI）。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
+**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收。[S5.3 自動檢查與發布](#s53-自動檢查與發布)已核准，S5.3.2（本機打包與版本說明）已驗收。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
 
 第一個可驗收的成果是：在 Finder 把同一張 GIF 放進兩個子目錄，開啟 `Search GIFs` 後只看到一張會動的圖，換成任一檔名都找得到，按 `Enter` 仍能貼到 Google Chat。先確認 Gifolio 能辨識重複檔案並分享原檔，再加入搜尋排序和匯入表單。
 
@@ -200,7 +200,7 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 
 ## S5.3 自動檢查與發布
 
-**狀態：計畫與驗收條件 L–P 已核准，目前只授權實作 S5.3.1。** 目標是讓平常的提交只執行檢查，準備分享時才推送版本標籤。朋友下載 `Gifolio.zip` 後，能依照 [README](../README.md) 匯入 Raycast，不必執行開發指令。
+**狀態：計畫與驗收條件 L–P 已核准，S5.3.1、S5.3.2 已驗收。** 目標是讓平常的提交只執行檢查，準備分享時才推送版本標籤。朋友下載 `Gifolio.zip` 後，能依照 [README](../README.md) 匯入 Raycast，不必執行開發指令。
 
 ### 已確認的發布規則
 
@@ -215,24 +215,37 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 
 #### S5.3.1｜CI：在乾淨環境檢查提交（L）
 
-**狀態：`in_progress`。** 本片只新增 CI 工作流程並更新本計畫，不改產品程式、測試或相依套件，不打包或發布。
+**狀態：`accepted`。** 本片只新增 CI 工作流程並更新本計畫，不改產品程式、測試或相依套件，不打包或發布。
 
 - **範圍：** 新增 [CI 工作流程](../.github/workflows/ci.yml)。推送至 `main` 或 PR 以 `main` 為目標時觸發，也可由後續發布流程呼叫。使用 `macos-latest`、Node.js 22、npm 快取與 `contents: read`，不建立 Release。
 - **執行順序：** `npm ci` → `npm run build` → `npx tsc --noEmit` → `npm run lint` → `npm test`。先建置，因為 [tsconfig.json](../tsconfig.json) 包含 Raycast 產生的 `raycast-env.d.ts`，乾淨的工作目錄沒有這份檔案。沿用現有測試，不要求 Runner 開啟 Raycast 圖形介面。
 - **L｜GitHub Actions：** 核對事件與權限設定，取得實際執行連結、提交 SHA 和各步驟結果。確認兩個指令都能建置、測試全數通過，且任一步失敗時工作不會回報成功。只跑本機檢查不算完成；未實際觸發的事件須註明。
 
-**L｜本機驗證紀錄（尚未驗收）**
+**L｜驗證紀錄（已驗收）**
 
 - 在 macOS 以 `ce6d5f4` 的追蹤檔案加上本片變更建立乾淨副本，使用獨立的 `HOME`、Node.js 22.23.4 與 npm 10.9.9。上述五個步驟都回傳 0。建置產生 `gifolio.js`、`save-gif.js` 和 `raycast-env.d.ts`；測試 26 項通過，0 項失敗或略過。
 - `actionlint` 1.7.9 檢查通過。各步驟獨立執行，未設定 `continue-on-error`。在暫存副本分別加入語法錯誤與格式錯誤，確認 `npm run build` 回傳 1、`npm run lint` 回傳 2。
-- **下一步：** 待同意提交並推送至 `main` 後，補上 GitHub Actions 執行連結、提交 SHA 與各步驟結果。`push`、`pull_request`、`workflow_call` 均尚未實際觸發，尚無 Runner 上的成功或失敗紀錄。
+- **GitHub Actions：** [提交 `cc50ac3`](https://github.com/rainlay/gifolio/commit/cc50ac34b73e1c089d959663730f7ee0a1e0fcca) 推送至 `main` 後，[首次執行](https://github.com/rainlay/gifolio/actions/runs/50485243367)成功。[`check` 工作](https://github.com/rainlay/gifolio/actions/runs/50485243367/job/155775741112)在 `macos-latest` 上完成，`npm ci`、`npm run build`、`npx tsc --noEmit`、`npm run lint` 和 `npm test` 均為 `success`。公開 API 不允許下載完整日誌（HTTP 403），因此測試項數以本機紀錄為準。
+- **未驗證：** 本次只觸發 `push`，未建立 PR 或呼叫端工作流程，故 `pull_request`、`workflow_call` 僅核對設定。未推送刻意失敗的提交，失敗處理僅有本機驗證與工作流程設定作為依據。
 
 #### S5.3.2｜在本機產生安裝包與版本說明（M、N）
+
+**狀態：`accepted`。** 只新增下列兩支腳本與版本說明測試，並更新本計畫。不修改產品、建立專案標籤、上傳附件或操作 Raycast 安裝。
 
 - **M｜安裝包整合：** `scripts/package-release.mjs` 使用專案安裝的 [Raycast CLI](https://developers.raycast.com/information/developer-tools/cli) 執行 `ray bundle`，在暫存目錄整理成 `Gifolio.zip`。重新解壓成品，確認只有一層 `Gifolio/`，內含 `package.json`、`plugin.json`、`gifolio.js`、`save-gif.js` 和 `assets/extension-icon.png`。核對指令與圖示指向實際檔案；缺件即失敗。排除原始碼、測試、`node_modules/`、Source Maps、示範 GIF 與本機絕對路徑。精簡版能否匯入由 P 實機驗證。
 - **N｜版本說明：** `scripts/generate-release-notes.mjs` 讀取目標標籤可追溯的歷史。`tests/release-notes.test.mts` 沿用 `node:test`，用固定提交標題驗證分類與排除規則，用臨時 Git 儲存庫驗證首版、測試版及跨測試版的正式版範圍。例：在 `v1.0.0` 後新增功能，發布 `v1.1.0-beta.1` 後再修錯，`v1.1.0` 應同時列出功能與修正，各一次。不得改動專案的真實標籤。
 
-優先使用 Node.js 內建功能、Git 與系統壓縮工具。交付本機 ZIP 檔案清單及版本說明預覽，不上傳 GitHub。
+**本機執行方式**
+
+- [打包腳本](../scripts/package-release.mjs)：`node scripts/package-release.mjs <輸出目錄>`。使用專案的 Raycast CLI 和系統的 `zip`、`unzip`。驗證完成後才將 `Gifolio.zip` 複製到指定目錄，不覆寫同名檔案。
+- [版本說明腳本](../scripts/generate-release-notes.mjs)：`node scripts/generate-release-notes.mjs <版本標籤>`。在有完整歷史與標籤的儲存庫中執行，將 Markdown 寫到標準輸出。目標標籤必須已存在；腳本不會建立標籤。`beta`、`rc` 以相同的主版號、次版號與修訂號視為同系列。
+
+**M、N｜本機驗證紀錄（已驗收）**
+
+- **M：** `Gifolio.zip` 共 94,636 位元組。解壓後只有上述五個檔案，內容均與 `.rayext` 中的對應檔案逐位元組相同。另以暫存副本模擬缺少 `save-gif.js`、空白 `plugin.json`、指令或圖示指向不存在的檔案，以及 JavaScript 含本機路徑，五種情況都回傳非零結束碼，未交付 ZIP。
+- **N：** [版本說明測試](../tests/release-notes.test.mts)涵蓋分類、排除合併與維護提交、首版、跨測試版的正式版，以及其他系列和分支的標籤。另在 `cc50ac3` 的獨立本機副本預覽 `v1.0.0-beta.1` 與 `v1.0.0`，兩者都列出 2 項 Features、1 項 Documentation。淺層複製的儲存庫會遭拒，避免漏列歷史。專案本身未新增標籤。
+- **回歸檢查：** Node.js 22.23.4，`npm ci`、`npm run build`、`npx tsc --noEmit`、`npm run lint` 通過。`npm test` 由 26 項增至 29 項，全部通過，0 項略過。
+- **停止點：** 未上傳 GitHub。精簡版 ZIP 的實機匯入與同 ID 更新留待 P 驗證；本片不以先前的安裝測試代替。
 
 #### S5.3.3｜由版本標籤發布 GitHub Release（O）
 
@@ -248,7 +261,7 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 
 ### 交付界線
 
-S5.3 不含自動更新、Raycast Store 上架、Windows 驗證或重新設計品牌。`v1.0.0` 等品牌與 Icon 整合、安裝及更新驗收完成後，再由使用者決定何時發布。目前接手位置為 S5.3.1（L），驗收前不進入 S5.3.2。
+S5.3 不含自動更新、Raycast Store 上架、Windows 驗證或重新設計品牌。`v1.0.0` 等品牌與 Icon 整合、安裝及更新驗收完成後，再由使用者決定何時發布。下一個接手位置為 S5.3.3（O），推送測試版標籤前須另經確認。
 
 ## 後續切片交接規則
 
