@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - id: version
+        name: Validate version tag
+        shell: bash
+        run: |
+          number='(0|[1-9][0-9]*)'
+          version="v${number}\.${number}\.${number}"
+          if [[ $GITHUB_REF_NAME =~ ^${version}$ ]]; then
+            echo 'prerelease=false' >> "$GITHUB_OUTPUT"
+          elif [[ $GITHUB_REF_NAME =~ ^${version}-(beta|rc)\.${number}$ ]]; then
+            echo 'prerelease=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::error::Expected vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N'
+            exit 1
+          fi
+
+  ci:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: ci
+    runs-on: macos-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Build ZIP and release notes for the checked commit
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          node scripts/package-release.mjs "$RUNNER_TEMP/release"
+          node scripts/generate-release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release/release-notes.md"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/release/Gifolio.zip
+            ${{ runner.temp }}/release/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: [validate, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Upload, verify and publish the new draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=$GITHUB_REF_NAME
+          verify_tag() {
+            test "$(gh api "$repo/commits/refs%2Ftags%2F$tag" --jq .sha)" = "$GITHUB_SHA"
+          }
+          verify_tag
+          # 按標籤查詢單一 Release 可能漏掉草稿，改列出有權讀取的所有版本。
+          existing=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo '::error::This tag already has a release or draft.'
+            exit 1
+          fi
+
+          test -f release-notes.md
+          test -s Gifolio.zip
+          checksum=$(sha256sum Gifolio.zip)
+          digest="sha256:${checksum%% *}"
+          echo "Gifolio.zip $digest"
+          id=$(gh api "$repo/releases" --method POST --jq .id \
+            -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="$tag" \
+            -F body=@release-notes.md -F draft=true -F prerelease="$PRERELEASE")
+          # 只操作這次建立的草稿。上傳或核對失敗時保留草稿，不覆寫既有附件。
+          release="$repo/releases/$id"
+          gh api "https://uploads.github.com/$release/assets?name=Gifolio.zip" \
+            --method POST -H 'Content-Type: application/zip' --input Gifolio.zip --silent
+          gh api "$release" | jq -e --arg tag "$tag" --arg digest "$digest" --argjson pre "$PRERELEASE" '
+            .draft and .tag_name == $tag and .prerelease == $pre and
+            (.assets | length == 1) and .assets[0].name == "Gifolio.zip" and
+            .assets[0].state == "uploaded" and .assets[0].digest == $digest'
+          verify_tag
+          latest=true
+          if [[ $PRERELEASE == true ]]; then latest=false; fi
+          gh api "$release" --method PATCH -F draft=false -f make_latest="$latest" --jq .html_url

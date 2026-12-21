@@ -1,6 +1,6 @@
 # Gifolio MVP 實作計畫
 
-**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收。[S5.3 自動檢查與發布](#s53-自動檢查與發布)已核准，S5.3.2（本機打包與版本說明）已驗收。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
+**狀態：Gifolio MVP 全部 7 個切片已驗收（`accepted`）。** S5.2 統一命名已驗收。[S5.3 自動檢查與發布](#s53-自動檢查與發布)已核准，目前進行 S5.3.3（依標籤發布）。I 僅驗證本機可攜性，兩台 Mac 的雲端同步尚未驗證。設定、操作與備份方式請見 [README](../README.md)。
 
 第一個可驗收的成果是：在 Finder 把同一張 GIF 放進兩個子目錄，開啟 `Search GIFs` 後只看到一張會動的圖，換成任一檔名都找得到，按 `Enter` 仍能貼到 Google Chat。先確認 Gifolio 能辨識重複檔案並分享原檔，再加入搜尋排序和匯入表單。
 
@@ -245,13 +245,23 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 - **M：** `Gifolio.zip` 共 94,636 位元組。解壓後只有上述五個檔案，內容均與 `.rayext` 中的對應檔案逐位元組相同。另以暫存副本模擬缺少 `save-gif.js`、空白 `plugin.json`、指令或圖示指向不存在的檔案，以及 JavaScript 含本機路徑，五種情況都回傳非零結束碼，未交付 ZIP。
 - **N：** [版本說明測試](../tests/release-notes.test.mts)涵蓋分類、排除合併與維護提交、首版、跨測試版的正式版，以及其他系列和分支的標籤。另在 `cc50ac3` 的獨立本機副本預覽 `v1.0.0-beta.1` 與 `v1.0.0`，兩者都列出 2 項 Features、1 項 Documentation。淺層複製的儲存庫會遭拒，避免漏列歷史。專案本身未新增標籤。
 - **回歸檢查：** Node.js 22.23.4，`npm ci`、`npm run build`、`npx tsc --noEmit`、`npm run lint` 通過。`npm test` 由 26 項增至 29 項，全部通過，0 項略過。
-- **停止點：** 未上傳 GitHub。精簡版 ZIP 的實機匯入與同 ID 更新留待 P 驗證；本片不以先前的安裝測試代替。
+- **交付：** [提交 `b12a903`](https://github.com/rainlay/gifolio/commit/b12a903510a27418f645241fdae66e6c617287ce) 已推送至 `main`，[CI 五個步驟均通過](https://github.com/rainlay/gifolio/actions/runs/50612304613)。未上傳 ZIP。實機匯入與同 ID 更新留待 P 驗證。
 
 #### S5.3.3｜由版本標籤發布 GitHub Release（O）
 
-- **範圍：** 新增 `.github/workflows/release.yml`。驗證標籤後，針對標籤指向的提交重跑 L，取得完整歷史與標籤，執行 M、N。將已驗證的 ZIP 與版本說明交給發布 Job，不在發布時重新建置。
+**狀態：`in_progress`。** 已核准推送本片變更，並在 `main` 的 CI 通過後推送 `v1.0.0-beta.1`，公開第一個測試版。不發布正式版，也不操作 Raycast 安裝。
+
+- **範圍：** 新增[發布工作流程](../.github/workflows/release.yml)。驗證標籤後，針對標籤指向的提交重跑 L，取得完整歷史與標籤，執行 M、N。將已驗證的 ZIP 與版本說明交給發布 Job，不在發布時重新建置。
 - **權限與失敗處理：** 只有發布 Job 可用內建 `GITHUB_TOKEN` 的 `contents: write`，透過 GitHub CLI 建立 Release。檢查失敗不發布；先以草稿上傳並核對附件，成功後才公開。若上傳中斷，保留草稿供檢查，不自動刪除或覆寫同版內容。參考 [GitHub Actions 權限設定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)。
 - **O｜發布驗證：** 先在本機驗證正式版、`beta`、`rc` 與無效標籤的判定。取得同意後才推送 `v1.0.0-beta.1`。核對 GitHub Release 的提交、Pre-release 標記、版本說明與附件，下載後比對 ZIP 的 SHA-256。確認 Latest 仍指向原正式版；若尚無正式版，確認測試版未成為 Latest。重跑不得替換已發布附件。正式版的 Latest 與固定下載網址留待首次正式發布驗證。
+
+**O｜本機驗證紀錄（尚未驗收）**
+
+- **觸發與檢查：** 只處理新建且以 `v` 開頭的標籤。`validate` 判定版本格式後，`ci` 呼叫既有 CI。`package` 取得完整歷史，核對標籤、工作目錄和事件指向同一提交，再產生 ZIP 與版本說明。`publish` 依本次上傳的 Artifact ID 下載成品，不簽出或執行專案程式。
+- **標籤與打包：** 從工作流程取出 Bash 指令在本機執行，正式版、`beta`、`rc` 及無效格式共 20 個案例通過。在 `b12a903` 的獨立副本建立測試標籤，`npm ci`、打包、ZIP 完整性檢查及版本說明產生均通過。標籤指向其他提交時，打包前即停止。
+- **模擬發布：** 在本機以模擬的 `gh` 回應執行發布指令，10 個案例通過。正式版要求更新 Latest，`beta`、`rc` 不更新。版本已存在、標籤不存在或查詢失敗時未寫入；上傳中斷、摘要不符、附件名稱錯誤或標籤移動時，未送出公開或刪除草稿的請求。
+- **回歸檢查：** `actionlint` 1.7.9、Prettier、`npm run build`、`npx tsc --noEmit`、`npm run lint` 通過。`npm test` 29 項通過，0 項失敗或略過。
+- **遠端驗證基準：** 發布前沒有版本標籤或公開 Release，GitHub 的 Latest API 回傳 HTTP 404。發布後須核對跨工作傳遞成品、實際 GitHub 權限、附件下載比對、Latest 與重跑保護。
 
 #### S5.3.4｜從朋友拿到的 ZIP 驗證安裝與更新（P）
 
@@ -261,7 +271,7 @@ S1.1 在 `tests/` 使用 Node 內建測試工具，以 `npm test` 執行 TypeScr
 
 ### 交付界線
 
-S5.3 不含自動更新、Raycast Store 上架、Windows 驗證或重新設計品牌。`v1.0.0` 等品牌與 Icon 整合、安裝及更新驗收完成後，再由使用者決定何時發布。下一個接手位置為 S5.3.3（O），推送測試版標籤前須另經確認。
+S5.3 不含自動更新、Raycast Store 上架、Windows 驗證或重新設計品牌。`v1.0.0` 等品牌與 Icon 整合、安裝及更新驗收完成後，再由使用者決定何時發布。目前接手位置為 S5.3.3（O），本次發布授權僅限 `v1.0.0-beta.1`。驗收前不進入 S5.3.4。
 
 ## 後續切片交接規則
 
