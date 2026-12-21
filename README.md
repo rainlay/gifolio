@@ -4,11 +4,13 @@
 
 ## 在 Mac 上安裝（免用終端機）
 
-Gifolio 尚未在 Raycast Store 上架。如果你收到的是預先編譯好的 `Gifolio.zip`，請依照以下步驟安裝。GitHub 的 `Code → Download ZIP` 只包含原始碼，請改看[從原始碼載入開發版](#從原始碼載入開發版)。
+Gifolio 尚未在 Raycast Store 上架。請到 [v1.0.0-beta.1 測試版頁面](https://github.com/rainlay/gifolio/releases/tag/v1.0.0-beta.1)，在 `Assets` 下載 `Gifolio.zip`。`Source code (zip)` 和 `Code → Download ZIP` 都是原始碼，不能用以下步驟安裝。
+
+**測試版提醒：** 已確認附件可解壓，尚未在獨立的 Raycast 環境驗證這一版的匯入。若已安裝 Gifolio（含開發版），請先不要覆蓋現有安裝。手動更新後是否保留 `GIF Folder`、最近使用順序與收藏資訊，仍待實測。
 
 1. 安裝並登入 [Raycast](https://www.raycast.com/)。
 2. 在 Finder 中按兩下 `Gifolio.zip` 解壓縮。
-3. 在 Raycast 搜尋並執行 `Import Extension`，選取解壓縮後包含 `package.json` 和 `gifolio.js` 的資料夾。
+3. 在 Raycast 搜尋並執行 `Import Extension`，選取解壓縮後的 `Gifolio` 資料夾。裡面應該有 `package.json`、`gifolio.js` 和 `save-gif.js`。
 4. 看到 `Extension imported` 就表示匯入成功。**不必執行畫面上的 `npm install && npm run dev`**，按 `Esc` 回到 Raycast 搜尋畫面即可。
 
 ## 設定 GIF 收藏庫
