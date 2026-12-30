@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { CollectionItem } from "./library.ts";
 
-/** 每筆收藏各存一個毫秒時間戳，避免寫入時覆蓋其他 GIF 的使用紀錄。 */
+/** 每筆收藏各存一個毫秒時間戳，避免寫入時覆蓋其他圖片的使用紀錄。 */
 export function usageKey(folder: string, hash: string): string {
   return `lastUsedAt:${resolve(folder)}:${hash}`;
 }

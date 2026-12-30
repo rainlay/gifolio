@@ -20,7 +20,7 @@ export function EditGIF({ initial, filename, onChange }: EditGIFProps) {
 
   async function offerReload() {
     const reload = await confirmAlert({
-      title: "GIF Details Changed or Were Removed",
+      title: "Image Details Changed or Were Removed",
       message: "Nothing was saved. Reloading replaces your unsaved edits with the latest details on disk.",
       primaryAction: { title: "Reload" },
       dismissAction: { title: "Keep Editing" },
@@ -36,7 +36,7 @@ export function EditGIF({ initial, filename, onChange }: EditGIFProps) {
     } catch {
       await showToast(
         Toast.Style.Failure,
-        "Couldn't Reload GIF Details",
+        "Couldn't Reload Image Details",
         "Check the metadata file. Your edits are still here.",
       );
     }
@@ -58,20 +58,20 @@ export function EditGIF({ initial, filename, onChange }: EditGIFProps) {
       });
     } catch (error) {
       if (error instanceof MetadataConflictError) await offerReload();
-      else await showFailureToast(error, { title: "Couldn't Save GIF Details" });
+      else await showFailureToast(error, { title: "Couldn't Save Image Details" });
       return;
     } finally {
       setSaving(false);
     }
     onChange?.(updated);
     pop();
-    await showToast(Toast.Style.Success, "GIF Details Saved");
+    await showToast(Toast.Style.Success, "Image Details Saved");
   }
 
   return (
     <Form
       key={revision}
-      navigationTitle={`Edit GIF — ${filename}`}
+      navigationTitle={`Edit Image — ${filename}`}
       isLoading={saving}
       actions={
         <ActionPanel>

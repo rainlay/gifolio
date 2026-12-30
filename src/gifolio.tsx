@@ -15,30 +15,36 @@ import {
 import { showFailureToast } from "@raycast/utils";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cacheDirectory, collectionFolder, FolderPrompt } from "./collection-folder";
 import { EditGIF } from "./edit-gif";
 import { scanGrid, visibleGIFs, type GridPhase } from "./grid-scan";
 import { findShareableFile, type CollectionItem } from "./library";
 import { openMetadata, type Metadata } from "./metadata";
-import { displayTitle } from "./search";
+import { displayTitle, imageType, type ImageTypeFilter } from "./search";
 import { usageKey } from "./usage";
+
+const imageTypes = [
+  { type: "All", icon: Icon.AppWindowGrid2x2 },
+  { type: "GIF", icon: Icon.FilmStrip },
+  { type: "Static", icon: Icon.Image },
+] as const;
 
 function itemAccessory(item: CollectionItem) {
   if (!item.metadata) return { icon: Icon.Warning, tooltip: "Metadata unavailable" };
   if (item.metadata.favorite) return { icon: Icon.StarFilled, tooltip: "Favorite" };
 }
 
-async function revealGIF(item: CollectionItem) {
+async function revealImage(item: CollectionItem) {
   const file = await findShareableFile(item);
   if (!file) {
-    await showToast(Toast.Style.Failure, "GIF Unavailable", "Reopen Search GIFs to refresh the folder.");
+    await showToast(Toast.Style.Failure, "Image Unavailable", "Reopen Search Images to refresh the folder.");
     return;
   }
   try {
     await showInFinder(file);
   } catch (error) {
-    await showFailureToast(error, { title: "Couldn't Show GIF in Finder" });
+    await showFailureToast(error, { title: "Couldn't Show Image in Finder" });
   }
 }
 
@@ -46,12 +52,12 @@ function folderError(error: unknown) {
   switch ((error as NodeJS.ErrnoException)?.code) {
     case "ENOENT":
     case "ENOTDIR":
-      return "GIF Folder was moved or removed. Restore it or choose another folder in Extension Preferences.";
+      return "Image Folder was moved or removed. Restore it or choose another folder in Extension Preferences.";
     case "EPERM":
     case "EACCES":
-      return "Allow Raycast to read your GIF Folder, then reopen Search GIFs.";
+      return "Allow Raycast to read your Image Folder, then reopen Search Images.";
     default:
-      return "Check that your GIF Folder is available offline and readable, then reopen Search GIFs.";
+      return "Check that your Image Folder is available offline and readable, then reopen Search Images.";
   }
 }
 
@@ -60,6 +66,8 @@ function LibraryGrid({ folder }: { folder: string }) {
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [edits, setEdits] = useState<Record<string, Metadata>>({});
   const [query, setQuery] = useState("");
+  const afterFilter = useRef(false);
+  const [typeFilter, setTypeFilter] = useState<ImageTypeFilter>("All");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [usage, setUsage] = useState<LocalStorage.Values>({});
   const [phase, setPhase] = useState<GridPhase>("initial");
@@ -77,7 +85,7 @@ function LibraryGrid({ folder }: { folder: string }) {
         const values = await LocalStorage.allItems();
         if (!signal.aborted) setUsage(values);
       } catch (error) {
-        if (!signal.aborted) void showFailureToast(error, { title: "Couldn't Load Recent GIFs" });
+        if (!signal.aborted) void showFailureToast(error, { title: "Couldn't Load Recent Images" });
       }
       if (signal.aborted) return;
 
@@ -97,7 +105,7 @@ function LibraryGrid({ folder }: { folder: string }) {
           ]
             .filter(Boolean)
             .join(" ");
-          void showToast(Toast.Style.Failure, "Some GIFs or Details Couldn't Be Loaded", message);
+          void showToast(Toast.Style.Failure, "Some Images or Details Couldn't Be Loaded", message);
         }
       } catch (error) {
         if (!signal.aborted) setError(folderError(error));
@@ -115,10 +123,10 @@ function LibraryGrid({ folder }: { folder: string }) {
   }, [folder]);
 
   // 原生 Action 會在成功回呼前解析路徑，檔案失效時無法在回呼攔截錯誤。
-  async function shareGIF(item: CollectionItem, action: "paste" | "copy") {
+  async function shareImage(item: CollectionItem, action: "paste" | "copy") {
     const file = await findShareableFile(item);
     if (!file) {
-      await showToast(Toast.Style.Failure, "GIF Unavailable", "Reopen Search GIFs to refresh the folder.");
+      await showToast(Toast.Style.Failure, "Image Unavailable", "Reopen Search Images to refresh the folder.");
       return;
     }
 
@@ -126,7 +134,7 @@ function LibraryGrid({ folder }: { folder: string }) {
       if (action === "paste") await Clipboard.paste({ file });
       else await Clipboard.copy({ file });
     } catch {
-      const title = action === "paste" ? "Couldn't Paste GIF" : "Couldn't Copy GIF";
+      const title = action === "paste" ? "Couldn't Paste Image" : "Couldn't Copy Image";
       await showToast(Toast.Style.Failure, title, "Check that the file is available and try again.");
       return;
     }
@@ -137,13 +145,13 @@ function LibraryGrid({ folder }: { folder: string }) {
       await LocalStorage.setItem(key, lastUsedAt);
       setUsage((previous) => ({ ...previous, [key]: lastUsedAt }));
     } catch (error) {
-      await showFailureToast(error, { title: "Couldn't Save GIF Usage" });
+      await showFailureToast(error, { title: "Couldn't Save Image Usage" });
       return;
     }
-    if (action === "copy") await showHUD("Copied GIF");
+    if (action === "copy") await showHUD("Copied Image");
   }
 
-  async function editGIF(item: CollectionItem) {
+  async function editImage(item: CollectionItem) {
     try {
       const initial = await openMetadata(folder, item.hash);
       push(
@@ -154,27 +162,71 @@ function LibraryGrid({ folder }: { folder: string }) {
         />,
       );
     } catch (error) {
-      await showFailureToast(error, { title: "Couldn't Open GIF Details" });
+      await showFailureToast(error, { title: "Couldn't Open Image Details" });
     }
   }
 
   // 掃描可能在編輯後才找到其他副本。保留新路徑，但別用掃描時的舊資料蓋掉編輯結果。
   const current = items.map((item) => (edits[item.hash] ? { ...item, metadata: edits[item.hash] } : item));
-  const visibleItems = visibleGIFs(current, { phase, query, favoritesOnly, folder, usage });
+  const visibleItems = visibleGIFs(current, { phase, query, imageType: typeFilter, favoritesOnly, folder, usage });
+
+  function changeQuery(text: string) {
+    // Raycast 在選單關閉後會全選搜尋文字。若以空白接續下一個詞，保留被取代的原查詢。
+    const append = afterFilter.current && /^\s/.test(text) && !text.includes(query);
+    afterFilter.current = false;
+    setQuery(append ? query + text : text);
+  }
+
+  function selectFilter(value: string) {
+    if (value === "toggle-favorites") {
+      setFavoritesOnly((previous) => !previous);
+    } else {
+      const option = imageTypes.find(({ type }) => type === value);
+      if (!option) return;
+      setTypeFilter(option.type);
+    }
+    afterFilter.current = true;
+  }
+
+  const favoritesTitle = favoritesOnly ? "Turn Off Favorites Filter" : "Show Favorites Only";
+  const favoritesIcon = favoritesOnly ? Icon.StarFilled : Icon.Star;
+  const filterActions = (
+    <ActionPanel.Section>
+      {imageTypes.map(({ type, icon }) => (
+        <Action
+          key={type}
+          title={type}
+          icon={type === typeFilter ? Icon.Checkmark : icon}
+          onAction={() => selectFilter(type)}
+        />
+      ))}
+      <Action title={favoritesTitle} icon={favoritesIcon} onAction={() => selectFilter("toggle-favorites")} />
+    </ActionPanel.Section>
+  );
+  const emptyActions = <ActionPanel>{filterActions}</ActionPanel>;
 
   return (
     <Grid
       searchBarPlaceholder="Search by name, tag, or filename"
       filtering={false}
-      onSearchTextChange={setQuery}
+      searchText={query}
+      onSearchTextChange={changeQuery}
       searchBarAccessory={
-        <Grid.Dropdown
-          tooltip="Filter GIFs"
-          value={favoritesOnly ? "favorites" : "all"}
-          onChange={(value) => setFavoritesOnly(value === "favorites")}
-        >
-          <Grid.Dropdown.Item title="All GIFs" value="all" icon={Icon.Image} />
-          <Grid.Dropdown.Item title="Favorites" value="favorites" icon={Icon.StarFilled} />
+        // 切換最愛只換標題。若選項值也改變，Raycast 會改選第一項。
+        <Grid.Dropdown tooltip="Filter Images" value={typeFilter} onChange={selectFilter} storeValue={false}>
+          <Grid.Dropdown.Section title="Image Type">
+            {imageTypes.map(({ type, icon }) => (
+              <Grid.Dropdown.Item
+                key={type}
+                title={favoritesOnly ? `${type} · Favorites` : type}
+                value={type}
+                icon={icon}
+              />
+            ))}
+          </Grid.Dropdown.Section>
+          <Grid.Dropdown.Section>
+            <Grid.Dropdown.Item title={favoritesTitle} value="toggle-favorites" icon={favoritesIcon} />
+          </Grid.Dropdown.Section>
         </Grid.Dropdown>
       }
       columns={3}
@@ -184,30 +236,36 @@ function LibraryGrid({ folder }: { folder: string }) {
       isLoading={loading}
     >
       {phase === "partial" && !visibleItems.length && (
-        <Grid.EmptyView title="Scanning GIF Folder…" description="You can search while GIFs load." />
+        <Grid.EmptyView
+          title="Scanning Image Folder…"
+          description="You can search while images load."
+          actions={emptyActions}
+        />
       )}
       {!loading && !items.length && (
         <FolderPrompt
-          title={error ? "Can't Read GIFs" : "No GIFs in This Folder"}
-          description={error || "Use Save GIF or add GIF files in Finder, then reopen Search GIFs."}
-        />
+          title={error ? "Can't Read Images" : "No Images in This Folder"}
+          description={error || "Use Save Image or add images in Finder, then reopen Search Images."}
+        >
+          {filterActions}
+        </FolderPrompt>
       )}
       {!loading &&
         items.length > 0 &&
         !visibleItems.length &&
-        (favoritesOnly && !query.trim() ? (
+        (favoritesOnly && typeFilter === "All" && !query.trim() ? (
           <Grid.EmptyView
             icon={Icon.Star}
             title="No Favorites Yet"
-            description="Switch to All GIFs, open Edit GIF, and select Add to Favorites."
+            description="Turn off the favorites filter, open Edit Image, and select Add to Favorites."
+            actions={emptyActions}
           />
         ) : (
           <Grid.EmptyView
-            title={favoritesOnly ? "No Matching Favorites" : "No Matching GIFs"}
-            description={
-              favoritesOnly ? "Switch to All GIFs or try another search." : "Try another name, tag, or filename."
-            }
+            title={favoritesOnly ? "No Matching Favorites" : "No Matching Images"}
+            description="Change the filters or try another name, tag, or filename."
             icon={Icon.MagnifyingGlass}
+            actions={emptyActions}
           />
         ))}
       {visibleItems.map((item) => {
@@ -217,18 +275,20 @@ function LibraryGrid({ folder }: { folder: string }) {
             key={item.hash}
             id={item.hash}
             title={displayTitle(item)}
+            subtitle={imageType(item)}
             content={{ source: pathToFileURL(file).href }}
             accessory={itemAccessory(item)}
             actions={
               <ActionPanel>
-                <Action title="Paste GIF" icon={Icon.Clipboard} onAction={() => shareGIF(item, "paste")} />
-                <Action title="Copy GIF" icon={Icon.CopyClipboard} onAction={() => shareGIF(item, "copy")} />
+                <Action title="Paste Image" icon={Icon.Clipboard} onAction={() => shareImage(item, "paste")} />
+                <Action title="Copy Image" icon={Icon.CopyClipboard} onAction={() => shareImage(item, "copy")} />
+                {filterActions}
                 <ActionPanel.Section>
                   <Action
-                    title="Edit GIF"
+                    title="Edit Image"
                     icon={Icon.Pencil}
                     shortcut={Keyboard.Shortcut.Common.Edit}
-                    onAction={() => editGIF(item)}
+                    onAction={() => editImage(item)}
                   />
                   <Action
                     title="Show in Finder"
@@ -237,7 +297,7 @@ function LibraryGrid({ folder }: { folder: string }) {
                       macOS: { modifiers: ["cmd", "shift"], key: "f" },
                       Windows: { modifiers: ["ctrl", "shift"], key: "f" },
                     }}
-                    onAction={() => revealGIF(item)}
+                    onAction={() => revealImage(item)}
                   />
                 </ActionPanel.Section>
               </ActionPanel>

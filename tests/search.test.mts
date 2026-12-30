@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { visibleGIFs } from "../src/grid-scan.ts";
 import type { CollectionItem } from "../src/library.ts";
-import { displayTitle, searchGIFs } from "../src/search.ts";
+import { displayTitle, searchGIFs, type ImageTypeFilter } from "../src/search.ts";
 
 function collection(): CollectionItem[] {
   const time = "2026-01-01T00:00:00Z";
@@ -51,4 +52,38 @@ test("D: a blank title or missing metadata leaves the filename visible and searc
   assert.equal(displayTitle(nap), "nap-cat.gif");
   assert.deepEqual(searchGIFs(items, "bird", false), [bird]);
   assert.deepEqual(searchGIFs(items, "nap", false), [nap]);
+});
+
+test("I3: image type, search terms and Favorites narrow the same results, even after an empty match", () => {
+  const time = "2026-01-01T00:00:00Z";
+  const metadata = { version: 1 as const, createdAt: time, updatedAt: time, favorite: true };
+  const items: CollectionItem[] = [
+    { hash: "eye", files: ["eye.gif"], metadata: { ...metadata, title: "傻眼", tags: ["work"] } },
+    {
+      hash: "cat",
+      files: ["cats/Side.png"],
+      metadata: { ...metadata, title: "白貓", tags: ["傻眼", "work"], favorite: false },
+    },
+    { hash: "cheer", files: ["cheer.webp"], metadata: { ...metadata, title: "好耶", tags: ["yay"] } },
+  ];
+  const [eye, cat, cheer] = items;
+  const view = { folder: "/Work", phase: "complete" as const, usage: {} };
+  const results = (query: string, imageType: ImageTypeFilter, favoritesOnly = false) =>
+    visibleGIFs(items, { ...view, query, imageType, favoritesOnly });
+
+  assert.deepEqual(results("傻眼", "GIF"), [eye]);
+  assert.deepEqual(results("傻眼", "Static"), [cat]);
+  assert.deepEqual(results("好耶", "GIF"), []);
+  assert.deepEqual(results("好耶", "All"), [cheer]);
+  assert.deepEqual(results("", "Static", true), [cheer]);
+  assert.deepEqual(results("傻眼", "Static", true), []);
+  assert.deepEqual(results("傻眼", "All", true), [eye]);
+});
+
+test("I3: a static image without metadata is searchable by either copy but is not a favorite", () => {
+  const photo = { hash: "photo", files: ["cat.JPG", "Side.JPEG"] };
+  const items = [photo, { hash: "gif", files: ["side.gif"] }];
+  assert.deepEqual(searchGIFs(items, "side", false, "Static"), [photo]);
+  assert.deepEqual(searchGIFs(items, "CAT side", false, "Static"), [photo]);
+  assert.deepEqual(searchGIFs(items, "side", true, "Static"), []);
 });

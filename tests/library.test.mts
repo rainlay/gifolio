@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { scanGrid } from "../src/grid-scan.ts";
+import { scanGrid, visibleGIFs } from "../src/grid-scan.ts";
+import { openMetadata, saveMetadata } from "../src/metadata.ts";
+import { usageKey } from "../src/usage.ts";
 import { findShareableFile, scanLibrary, hashFile, type CollectionItem } from "../src/library.ts";
 
 const demo = path.resolve("assets/demo");
+const fixtures = path.resolve("tests/fixtures");
 
 async function library(t: TestContext): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "gifolio-test-"));
@@ -47,6 +50,100 @@ function deferred() {
   });
   return { promise, resolve };
 }
+
+test("I1: mixed images survive a cached rescan, edits and the loss of a duplicate", async (t) => {
+  const root = await library(t);
+  const cacheDirectory = await library(t);
+  const gif = await copy(root, "Side Eye.gif", "eye.gif");
+  const [original] = (await scan(root, { cacheDirectory })).values();
+  const details = await saveMetadata(await openMetadata(root, original.hash), {
+    title: "傻眼",
+    tags: ["work"],
+    favorite: true,
+  });
+
+  const cat = path.join(root, "cats", "Side.PNG");
+  const backup = path.join(root, "Look.png");
+  const cheer = path.join(root, "cheer.webp");
+  await mkdir(path.dirname(cat));
+  await copyFile(path.join(fixtures, "sky.png"), cat);
+  await copyFile(cat, backup);
+  await copyFile(path.join(fixtures, "leaf.webp"), cheer);
+  const mixed = await scan(root, { cacheDirectory });
+  assert.equal(mixed.size, 3);
+  assert.deepEqual(mixed.get(original.hash)?.metadata, details);
+  const png = [...mixed.values()].find((item) => item.files.includes(cat));
+  assert.ok(png);
+  assert.deepEqual(new Set(png.files), new Set([cat, backup]));
+  await saveMetadata(await openMetadata(root, png.hash), { title: "白貓", tags: ["傻眼", "work"], favorite: false });
+  const webp = [...mixed.values()].find((item) => item.files.includes(cheer));
+  assert.ok(webp);
+  await saveMetadata(await openMetadata(root, webp.hash), { title: "好耶", tags: ["yay"], favorite: true });
+
+  const reopened = [...(await scan(root, { cacheDirectory })).values()];
+  const usage = { [usageKey(root, original.hash)]: 1, [usageKey(root, png.hash)]: 2 };
+  const view = { folder: root, phase: "complete" as const, query: "", favoritesOnly: false, usage };
+  const results = (query: string, favoritesOnly = false) =>
+    visibleGIFs(reopened, { ...view, query, favoritesOnly }).map((item) => item.hash);
+  assert.deepEqual(new Set(results("傻眼 WORK")), new Set([original.hash, png.hash]));
+  assert.deepEqual(results("傻眼 WORK side"), [png.hash]);
+  assert.deepEqual(results("傻眼 look"), [png.hash]);
+  assert.deepEqual(results("傻眼", true), [original.hash]);
+  assert.deepEqual(results("", true), [original.hash, webp.hash]);
+  const ordered = visibleGIFs(reopened, view);
+  assert.equal(ordered.length, 3);
+  assert.equal(ordered[0].hash, png.hash);
+  assert.equal(await findShareableFile(ordered[1]), gif);
+  assert.equal(await findShareableFile(ordered[2]), cheer);
+  await rm(ordered[0].files[0]);
+  assert.equal(await findShareableFile(ordered[0]), ordered[0].files[1]);
+  const renamed = path.join(root, "renamed.png");
+  await rename(ordered[0].files[1], renamed);
+  const restored = (await scan(root, { cacheDirectory })).get(png.hash);
+  assert.deepEqual(restored?.files, [renamed]);
+  assert.equal(restored?.metadata?.title, "白貓");
+});
+
+test("I3: a single-frame GIF appears in All and GIF but not Static", async (t) => {
+  const root = await library(t);
+  const singleFrame = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAkQBADs=", "base64");
+  await writeFile(path.join(root, "still.GiF"), singleFrame);
+  const items = [...(await scan(root)).values()];
+  const view = { folder: root, phase: "complete" as const, query: "", favoritesOnly: false, usage: {} };
+  assert.equal(items.length, 1);
+  assert.deepEqual(visibleGIFs(items, view), items);
+  assert.deepEqual(visibleGIFs(items, { ...view, imageType: "GIF" }), items);
+  assert.deepEqual(visibleGIFs(items, { ...view, imageType: "Static" }), []);
+});
+
+test("I1: JPEG aliases and both WebP encodings share original files; bad or animated images stay out", async (t) => {
+  const root = await library(t);
+  const cacheDirectory = await library(t);
+  const files = ["photo.jpg", "photo.JPEG", "lossless.WEBP", "lossy.webp"];
+  for (const file of files.slice(0, 2)) await copyFile(path.join(fixtures, "sun.jpg"), path.join(root, file));
+  await copyFile(path.join(fixtures, "lake.webp"), path.join(root, "lossless.WEBP"));
+  await copyFile(path.join(fixtures, "leaf.webp"), path.join(root, "lossy.webp"));
+  await copyFile(path.join(fixtures, "motion.png"), path.join(root, "animated.png"));
+  await copyFile(path.join(fixtures, "motion.webp"), path.join(root, "animated.webp"));
+  await copyFile(path.join(fixtures, "sun.jpg"), path.join(root, "wrong.png"));
+  await writeFile(path.join(root, "broken.png"), "not an image");
+  await writeFile(path.join(root, "empty.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  let visible: CollectionItem[] = [];
+  const summary = await scanGrid(root, {
+    cacheDirectory,
+    signal: new AbortController().signal,
+    onBatch: (items) => (visible = items),
+  });
+  assert.equal(summary.count, 3);
+  assert.equal(summary.skipped, 5);
+  assert.deepEqual(visible.flatMap((item) => item.files.map((file) => path.basename(file))).sort(), files.sort());
+  assert.equal((await readdir(path.join(root, "Gifolio", "metadata"))).length, 3);
+  const jpeg = visible.find((item) => item.files.includes(path.join(root, "photo.jpg")));
+  assert.ok(jpeg);
+  assert.equal(jpeg.files.length, 2);
+  await copyFile(path.join(fixtures, "sky.png"), jpeg.files[0]);
+  assert.equal(await findShareableFile(jpeg), jpeg.files[1]);
+});
 
 test("A: duplicate files share metadata through rename, removal and restoration", async (t) => {
   const root = await library(t);

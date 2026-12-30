@@ -10,11 +10,13 @@ export function collectionFolder() {
 }
 
 export function FolderPrompt({
-  title = "Choose Your GIF Folder",
-  description = "Set GIF Folder in Extension Preferences. If it’s a synced folder, keep it available offline.",
+  title = "Choose Your Image Folder",
+  description = "Set Image Folder in Extension Preferences. If it’s a synced folder, keep it available offline.",
+  children,
 }: {
   title?: string;
   description?: string;
+  children?: React.ReactNode;
 }) {
   return (
     <Grid.EmptyView
@@ -23,6 +25,7 @@ export function FolderPrompt({
       actions={
         <ActionPanel>
           <Action title="Open Extension Preferences" onAction={openExtensionPreferences} />
+          {children}
         </ActionPanel>
       }
     />

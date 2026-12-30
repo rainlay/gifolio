@@ -53,7 +53,7 @@ function parseMetadata(source: Buffer): Metadata {
     typeof data.updatedAt !== "string" ||
     !Number.isFinite(Date.parse(data.updatedAt))
   ) {
-    throw new Error("Invalid or unsupported GIF metadata");
+    throw new Error("Invalid or unsupported image metadata");
   }
   return data;
 }
@@ -101,13 +101,13 @@ export type MetadataSnapshot = {
 
 export class MetadataConflictError extends Error {
   constructor() {
-    super("GIF details changed or were removed. Reload before saving.");
+    super("Image details changed or were removed. Reload before saving.");
   }
 }
 
 // 編輯只讀寫既有目錄，不能沿用掃描時會自動建立目錄的流程。
 async function existingMetadataPath(root: string, hash: string) {
-  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid GIF hash");
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid image hash");
   const directory = join(root, metadataDirectory);
   await checkDirectory(directory);
   return join(directory, `${hash}.json`);

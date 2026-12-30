@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { scanLibrary, type CollectionItem } from "./library.ts";
-import { searchGIFs } from "./search.ts";
+import { searchGIFs, type ImageTypeFilter } from "./search.ts";
 import { orderByUsage } from "./usage.ts";
 
 export type GridPhase = "initial" | "partial" | "complete";
@@ -9,15 +9,16 @@ type GridView = {
   phase: GridPhase;
   query: string;
   favoritesOnly: boolean;
+  imageType?: ImageTypeFilter;
   folder: string;
   usage: Readonly<Record<string, unknown>>;
 };
 
-/** 新讀到的 GIF 可能排到最前面。瀏覽時只在掃描完成後排序，避免每一批都換掉整排縮圖。 */
+/** 新讀到的圖片可能排到最前面。瀏覽時只在掃描完成後排序，避免每一批都換掉整排縮圖。 */
 export function visibleGIFs(items: readonly CollectionItem[], view: GridView) {
   const browsing = !view.query.trim();
   if (browsing && view.phase === "initial") return [];
-  const matches = searchGIFs(items, view.query, view.favoritesOnly);
+  const matches = searchGIFs(items, view.query, view.favoritesOnly, view.imageType);
   if (!browsing || view.phase === "partial") return matches;
   return orderByUsage(matches, view.folder, view.usage);
 }
